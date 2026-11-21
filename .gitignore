@@ -21,9 +21,12 @@ data/
 *.db-shm
 
 # Environment
-.env
-.env.*
+.env*
 !.env.example
+
+# SQL Backups
+backup-*.sql
+*.backup.sql
 
 # Logs & OS
 *.log

@@ -12,6 +12,8 @@
     "db:generate": "bun --bun drizzle-kit generate",
     "db:migrate": "bun run scripts/migrate.ts",
     "db:migrate-sqlite": "bun run scripts/migrate-sqlite-to-mysql.ts",
+    "db:dump-sqlite": "bun run scripts/export-sqlite-to-mysql.ts",
+    "db:copy-settings": "bun run scripts/copy-site-settings-to-mysql.ts",
     "db:seed": "bun run scripts/seed.ts",
     "db:backup": "bun run scripts/backup.ts",
     "portfolio:import": "bun run scripts/import-portfolio.ts",
