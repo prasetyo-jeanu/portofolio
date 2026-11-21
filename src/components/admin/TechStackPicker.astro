@@ -1,0 +1,289 @@
+---
+import { STANDARDIZED_TECH_STACK_TAGS } from '../../lib/tech-stack-config';
+
+interface Props {
+  inputId: string;
+  initialTags?: string[];
+  label?: string;
+  hint?: string;
+}
+
+const {
+  inputId,
+  initialTags = [],
+  label = 'Tech Stack Tags',
+  hint = 'Klik tag untuk memilih atau membatalkan pilihan. Pemisahan koma dibuat otomatis.',
+} = Astro.props;
+
+// Filter out empty or duplicate tags, normalized
+const cleanInitial = Array.from(new Set(initialTags.map((t) => t.trim()).filter(Boolean)));
+---
+
+<div class="tech-stack-picker space-y-3" data-tech-picker data-input-id={inputId}>
+  <div class="flex items-center justify-between">
+    <div>
+      <label class="block text-xs font-semibold text-[var(--text-secondary)] uppercase tracking-wider">
+        {label}
+      </label>
+      {hint && <p class="text-[11px] text-[var(--text-muted)] mt-0.5">{hint}</p>}
+    </div>
+    <span data-selected-count class="text-xs font-mono px-2 py-0.5 rounded-full bg-[var(--bg-elevated)] border border-[var(--border-subtle)] text-[var(--text-secondary)]">
+      {cleanInitial.length} dipilih
+    </span>
+  </div>
+
+  <!-- Hidden/synced input holding the actual comma-separated values -->
+  <input
+    type="hidden"
+    id={inputId}
+    name={inputId}
+    value={cleanInitial.join(', ')}
+    data-tech-input
+  />
+
+  <!-- Selected Tags Area -->
+  <div
+    data-selected-container
+    class="min-h-[44px] p-2.5 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-primary)] flex flex-wrap gap-1.5 items-center transition-colors"
+  >
+    <div data-empty-placeholder class:list={['text-xs text-[var(--text-muted)] italic px-1', cleanInitial.length > 0 && 'hidden']}>
+      Belum ada tag yang dipilih. Klik tag di bawah untuk memilih.
+    </div>
+
+    {cleanInitial.map((tag) => (
+      <span
+        data-selected-chip={tag}
+        class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-xs font-medium bg-[var(--accent)] text-black shadow-xs transition-transform hover:scale-[1.02]"
+      >
+        <span>{tag}</span>
+        <button
+          type="button"
+          data-remove-tag={tag}
+          class="hover:opacity-75 focus:outline-hidden cursor-pointer text-black/70 hover:text-black font-bold text-sm leading-none"
+          title={`Hapus ${tag}`}
+          aria-label={`Hapus ${tag}`}
+        >
+          &times;
+        </button>
+      </span>
+    ))}
+  </div>
+
+  <!-- Search & Available Tags Controls -->
+  <div class="rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-elevated)]/40 p-3 space-y-2.5">
+    <div class="flex items-center justify-between gap-2">
+      <div class="relative flex-1">
+        <input
+          type="text"
+          data-search-input
+          placeholder="Cari tag teknologi (misal: react, node, postgres)..."
+          class="w-full rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-primary)] px-3 py-1.5 text-xs text-[var(--text-primary)] placeholder-[var(--text-muted)] focus:border-[var(--accent)] focus:outline-hidden"
+        />
+        <button
+          type="button"
+          data-clear-search
+          class="absolute right-2.5 top-1/2 -translate-y-1/2 text-xs text-[var(--text-muted)] hover:text-[var(--text-primary)] hidden cursor-pointer"
+        >
+          &times;
+        </button>
+      </div>
+
+      <button
+        type="button"
+        data-clear-all
+        class="text-[11px] font-medium text-[var(--text-muted)] hover:text-red-400 px-2 py-1 rounded-md transition-colors cursor-pointer shrink-0"
+      >
+        Clear All
+      </button>
+    </div>
+
+    <!-- Tags Cloud -->
+    <div data-tags-cloud class="flex flex-wrap gap-1.5 max-h-48 overflow-y-auto pr-1">
+      {STANDARDIZED_TECH_STACK_TAGS.map((tag) => {
+        const isSelected = cleanInitial.includes(tag);
+        return (
+          <button
+            type="button"
+            data-tag-btn={tag}
+            data-selected={isSelected ? 'true' : 'false'}
+            class:list={[
+              'inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-xs font-medium cursor-pointer transition-all border',
+              isSelected
+                ? 'bg-[var(--accent)] text-black border-[var(--accent)] font-semibold shadow-xs'
+                : 'bg-[var(--bg-primary)] text-[var(--text-secondary)] border-[var(--border-subtle)] hover:border-[var(--accent)] hover:text-[var(--text-primary)]',
+            ]}
+          >
+            <span data-check-icon class:list={['text-[11px] font-bold', !isSelected && 'hidden']}>✓</span>
+            <span>{tag}</span>
+          </button>
+        );
+      })}
+    </div>
+  </div>
+</div>
+
+<script>
+  function setupTechPickers() {
+    document.querySelectorAll<HTMLElement>('[data-tech-picker]').forEach((root) => {
+      if (root.dataset.initialized === 'true') return;
+      root.dataset.initialized = 'true';
+
+      const input = root.querySelector<HTMLInputElement>('[data-tech-input]');
+      const container = root.querySelector<HTMLElement>('[data-selected-container]');
+      const placeholder = root.querySelector<HTMLElement>('[data-empty-placeholder]');
+      const countBadge = root.querySelector<HTMLElement>('[data-selected-count]');
+      const searchInput = root.querySelector<HTMLInputElement>('[data-search-input]');
+      const clearSearchBtn = root.querySelector<HTMLButtonElement>('[data-clear-search]');
+      const clearAllBtn = root.querySelector<HTMLButtonElement>('[data-clear-all]');
+      const tagButtons = root.querySelectorAll<HTMLButtonElement>('[data-tag-btn]');
+
+      if (!input || !container) return;
+      const techInput = input;
+      const selectedContainer = container;
+
+      const selected = new Set<string>();
+
+      // Initialize from input value
+      if (techInput.value) {
+        techInput.value
+          .split(',')
+          .map((s) => s.trim())
+          .filter(Boolean)
+          .forEach((t) => selected.add(t));
+      }
+
+      function updateUI() {
+        const list = Array.from(selected);
+
+        // Update input value
+        techInput.value = list.join(', ');
+        techInput.dispatchEvent(new Event('input', { bubbles: true }));
+        techInput.dispatchEvent(new Event('change', { bubbles: true }));
+
+        // Update count badge
+        if (countBadge) {
+          countBadge.textContent = `${list.length} dipilih`;
+        }
+
+        // Update empty placeholder
+        if (placeholder) {
+          if (list.length === 0) {
+            placeholder.classList.remove('hidden');
+          } else {
+            placeholder.classList.add('hidden');
+          }
+        }
+
+        // Render chips
+        selectedContainer.querySelectorAll('[data-selected-chip]').forEach((el) => el.remove());
+        list.forEach((tag) => {
+          const chip = document.createElement('span');
+          chip.setAttribute('data-selected-chip', tag);
+          chip.className =
+            'inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-xs font-medium bg-[var(--accent)] text-black shadow-xs transition-transform hover:scale-[1.02]';
+
+          const label = document.createElement('span');
+          label.textContent = tag;
+
+          const removeBtn = document.createElement('button');
+          removeBtn.type = 'button';
+          removeBtn.setAttribute('data-remove-tag', tag);
+          removeBtn.className =
+            'hover:opacity-75 focus:outline-hidden cursor-pointer text-black/70 hover:text-black font-bold text-sm leading-none';
+          removeBtn.innerHTML = '&times;';
+          removeBtn.title = `Hapus ${tag}`;
+          removeBtn.addEventListener('click', (e) => {
+            e.stopPropagation();
+            toggleTag(tag, false);
+          });
+
+          chip.appendChild(label);
+          chip.appendChild(removeBtn);
+          selectedContainer.appendChild(chip);
+        });
+
+        // Update tag buttons in cloud
+        tagButtons.forEach((btn) => {
+          const tag = btn.dataset.tagBtn;
+          if (!tag) return;
+          const isSel = selected.has(tag);
+          btn.dataset.selected = isSel ? 'true' : 'false';
+
+          const check = btn.querySelector('[data-check-icon]');
+          if (isSel) {
+            btn.className =
+              'inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-xs cursor-pointer transition-all border bg-[var(--accent)] text-black border-[var(--accent)] font-semibold shadow-xs';
+            check?.classList.remove('hidden');
+          } else {
+            btn.className =
+              'inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-xs font-medium cursor-pointer transition-all border bg-[var(--bg-primary)] text-[var(--text-secondary)] border-[var(--border-subtle)] hover:border-[var(--accent)] hover:text-[var(--text-primary)]';
+            check?.classList.add('hidden');
+          }
+        });
+      }
+
+      function toggleTag(tag: string, force?: boolean) {
+        if (force === true) {
+          selected.add(tag);
+        } else if (force === false) {
+          selected.delete(tag);
+        } else {
+          if (selected.has(tag)) {
+            selected.delete(tag);
+          } else {
+            selected.add(tag);
+          }
+        }
+        updateUI();
+      }
+
+      // Event listener for cloud buttons
+      tagButtons.forEach((btn) => {
+        btn.addEventListener('click', () => {
+          const tag = btn.dataset.tagBtn;
+          if (tag) toggleTag(tag);
+        });
+      });
+
+      // Filter tags via search input
+      searchInput?.addEventListener('input', () => {
+        const query = searchInput.value.trim().toLowerCase();
+        if (clearSearchBtn) {
+          if (query) {
+            clearSearchBtn.classList.remove('hidden');
+          } else {
+            clearSearchBtn.classList.add('hidden');
+          }
+        }
+
+        tagButtons.forEach((btn) => {
+          const tag = btn.dataset.tagBtn?.toLowerCase() || '';
+          if (!query || tag.includes(query)) {
+            btn.classList.remove('hidden');
+          } else {
+            btn.classList.add('hidden');
+          }
+        });
+      });
+
+      clearSearchBtn?.addEventListener('click', () => {
+        if (searchInput) {
+          searchInput.value = '';
+          searchInput.dispatchEvent(new Event('input'));
+          searchInput.focus();
+        }
+      });
+
+      clearAllBtn?.addEventListener('click', () => {
+        if (selected.size > 0 && confirm('Kosongkan semua tag yang dipilih?')) {
+          selected.clear();
+          updateUI();
+        }
+      });
+    });
+  }
+
+  // Run on page load & Astro view transitions if any
+  document.addEventListener('DOMContentLoaded', setupTechPickers);
+  setupTechPickers();
+</script>

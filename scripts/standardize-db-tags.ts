@@ -1,6 +1,6 @@
 import fs from 'node:fs';
 import path from 'node:path';
-import { and, eq, inArray, notInArray, sql } from 'drizzle-orm';
+import { and, eq } from 'drizzle-orm';
 import { getDb, closeDb } from '../src/db';
 import { tags, projectTags, freelanceProjects } from '../src/db/schema';
 import { slugify } from '../src/lib/slug';

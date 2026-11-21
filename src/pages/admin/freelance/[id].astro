@@ -7,6 +7,7 @@ import { parseTechStackJson } from '../../../lib/freelance-service';
 import AdminLayout from '../../../layouts/AdminLayout.astro';
 import AdminStickyHeader from '../../../components/admin/AdminStickyHeader.astro';
 import CoverImagePicker from '../../../components/admin/CoverImagePicker.astro';
+import TechStackPicker from '../../../components/admin/TechStackPicker.astro';
 
 const rawId = Astro.params.id;
 const isNew = rawId === 'new';
@@ -77,10 +78,12 @@ const mediaList = await db.select().from(media).orderBy(desc(media.createdAt)).l
         label="Cover Image (optional)"
       />
 
-      <div>
-        <label class="block text-xs font-medium text-[var(--text-secondary)] mb-1">Tech Stack (comma separated)</label>
-        <input id="fl-tech" type="text" value={techStack.join(', ')} placeholder="NodeJs, Fastify, Puppeteer, TypeScript, MySQL" class="w-full rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-primary)] px-3 py-2 text-sm" />
-      </div>
+      <TechStackPicker
+        inputId="fl-tech"
+        initialTags={techStack}
+        label="Tech Stack"
+        hint="Pilih tag teknologi freelance ini. Koma diformat secara otomatis."
+      />
 
       <div class="grid gap-4 sm:grid-cols-2 lg:grid-cols-4 items-center">
         <div>
