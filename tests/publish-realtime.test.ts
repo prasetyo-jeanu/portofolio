@@ -2,7 +2,6 @@ import { describe, expect, test } from 'bun:test';
 import {
   publishEmitter,
   getActivePublishState,
-  type ActivePublishState,
   type PublishStage,
 } from '../src/lib/publish';
 
@@ -33,9 +32,8 @@ describe('Realtime Publish Pipeline Event Bus & State', () => {
     publishEmitter.emit('stage', { stage: 'build', message: 'Running Astro build...' });
     publishEmitter.emit('log', { line: 'Building 12 pages...', timestamp: new Date().toISOString() });
 
-    expect(receivedStage).toEqual({ stage: 'build', message: 'Running Astro build...' });
-    expect(receivedLog).not.toBeNull();
-    expect(receivedLog?.line).toBe('Building 12 pages...');
+    expect((receivedStage as any)).toEqual({ stage: 'build', message: 'Running Astro build...' });
+    expect((receivedLog as any)?.line).toBe('Building 12 pages...');
 
     publishEmitter.off('stage', onStage);
     publishEmitter.off('log', onLog);

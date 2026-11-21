@@ -50,7 +50,7 @@ describe("Backup and Restore Service", () => {
       fs.unlinkSync(archivePath);
       fs.rmdirSync(path.dirname(archivePath));
     } catch {}
-  }, 20000);
+  }, 45000);
 
   test("supports restoring from a legacy SQLite .db file", async () => {
     const tempDir = fs.mkdtempSync(

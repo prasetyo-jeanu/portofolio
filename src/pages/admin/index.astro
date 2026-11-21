@@ -109,28 +109,30 @@ const recentPostUpdates = allPostTrans
         <a href="/admin/publish" class="text-xs text-[var(--accent)] hover:underline">View history &rarr;</a>
       </div>
 
-      {latestJob ? (
-        <div class="rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-primary)] p-4">
-          <div class="flex items-center justify-between">
-            <span class="font-mono text-xs text-[var(--text-muted)]">Job #{latestJob.id}</span>
-            <span
-              class:list={[
-                'rounded-md px-2 py-0.5 text-xs font-semibold uppercase',
-                latestJob.status === 'success' && 'bg-emerald-500/15 text-emerald-400',
-                latestJob.status === 'running' && 'bg-blue-500/15 text-blue-400',
-                latestJob.status === 'failed' && 'bg-red-500/15 text-red-400',
-                latestJob.status === 'rolled_back' && 'bg-amber-500/15 text-amber-400',
-              ]}
-            >
-              {latestJob.status}
-            </span>
+      <div id="dashboard-publish-card">
+        {latestJob ? (
+          <div class="rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-primary)] p-4">
+            <div class="flex items-center justify-between">
+              <span class="font-mono text-xs text-[var(--text-muted)]">Job #{latestJob.id}</span>
+              <span
+                class:list={[
+                  'rounded-md px-2 py-0.5 text-xs font-semibold uppercase',
+                  latestJob.status === 'success' && 'bg-emerald-500/15 text-emerald-400',
+                  latestJob.status === 'running' && 'bg-blue-500/15 text-blue-400',
+                  latestJob.status === 'failed' && 'bg-red-500/15 text-red-400',
+                  latestJob.status === 'rolled_back' && 'bg-amber-500/15 text-amber-400',
+                ]}
+              >
+                {latestJob.status}
+              </span>
+            </div>
+            <p class="mt-2 text-sm text-[var(--text-secondary)]">{latestJob.summary || latestJob.errorMessage || 'In progress...'}</p>
+            <p class="mt-1 text-xs text-[var(--text-muted)]">{formatDate(latestJob.startedAt, 'en')}</p>
           </div>
-          <p class="mt-2 text-sm text-[var(--text-secondary)]">{latestJob.summary || latestJob.errorMessage || 'In progress...'}</p>
-          <p class="mt-1 text-xs text-[var(--text-muted)]">{formatDate(latestJob.startedAt, 'en')}</p>
-        </div>
-      ) : (
-        <p class="text-sm text-[var(--text-muted)]">No publishing jobs executed yet.</p>
-      )}
+        ) : (
+          <p class="text-sm text-[var(--text-muted)]">No publishing jobs executed yet.</p>
+        )}
+      </div>
 
       {failedJobs.length > 0 && (
         <div class="mt-4">
@@ -183,25 +185,104 @@ const recentPostUpdates = allPostTrans
   const rbBtn = document.getElementById('dashboard-rollback-btn');
   const alertBox = document.getElementById('dashboard-publish-alert');
 
+  const pubCard = document.getElementById('dashboard-publish-card');
+
   function showAlert(msg: string, isErr: boolean) {
     if (!alertBox) return;
     alertBox.textContent = msg;
     alertBox.className = isErr
       ? 'mb-6 rounded-xl px-4 py-3 text-sm bg-red-500/15 text-red-400'
       : 'mb-6 rounded-xl px-4 py-3 text-sm bg-emerald-500/15 text-emerald-400';
+    alertBox.classList.remove('hidden');
   }
+
+  function updateDashboardCard(job: {
+    jobId: number | null;
+    status: string;
+    summary?: string;
+    errorMessage?: string;
+    finishedAt?: string | null;
+  }) {
+    if (!pubCard) return;
+    const statusBg =
+      job.status === 'success'
+        ? 'bg-emerald-500/15 text-emerald-400'
+        : job.status === 'failed'
+          ? 'bg-red-500/15 text-red-400'
+          : job.status === 'rolled_back'
+            ? 'bg-amber-500/15 text-amber-400'
+            : 'bg-blue-500/15 text-blue-400 animate-pulse';
+
+    const dateStr = job.finishedAt
+      ? new Date(job.finishedAt).toLocaleDateString('en-US', {
+          month: 'short',
+          day: 'numeric',
+          year: 'numeric',
+          hour: '2-digit',
+          minute: '2-digit',
+        })
+      : 'In progress...';
+
+    pubCard.innerHTML = `
+      <div class="rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-primary)] p-4">
+        <div class="flex items-center justify-between">
+          <span class="font-mono text-xs text-[var(--text-muted)]">${job.jobId ? `Job #${job.jobId}` : 'Current Job'}</span>
+          <span class="rounded-md px-2 py-0.5 text-xs font-semibold uppercase ${statusBg}">
+            ${job.status}
+          </span>
+        </div>
+        <p class="mt-2 text-sm text-[var(--text-secondary)]">${job.summary || job.errorMessage || 'Publishing in progress...'}</p>
+        <p class="mt-1 text-xs text-[var(--text-muted)]">${dateStr}</p>
+      </div>
+    `;
+  }
+
+  // Connect to SSE for dashboard live status
+  try {
+    const es = new EventSource('/api/admin/publish/stream');
+    es.addEventListener('stage', (e) => {
+      try {
+        const data = JSON.parse(e.data);
+        if (pubBtn) {
+          pubBtn.setAttribute('disabled', 'true');
+          pubBtn.textContent = 'Building...';
+        }
+        updateDashboardCard({
+          jobId: null,
+          status: 'running',
+          summary: data.message || `Stage: ${data.stage}`,
+        });
+      } catch {}
+    });
+
+    es.addEventListener('complete', (e) => {
+      try {
+        const data = JSON.parse(e.data);
+        if (pubBtn) {
+          pubBtn.removeAttribute('disabled');
+          pubBtn.textContent = 'Publish Static Site';
+        }
+        updateDashboardCard(data);
+        if (data.status === 'success') {
+          showAlert(`✓ ${data.summary}`, false);
+        } else if (data.status === 'rolled_back') {
+          showAlert(`✓ ${data.summary}`, false);
+        } else {
+          showAlert(`✕ ${data.errorMessage || data.summary}`, true);
+        }
+      } catch {}
+    });
+  } catch {}
 
   if (pubBtn) {
     pubBtn.addEventListener('click', async () => {
       pubBtn.setAttribute('disabled', 'true');
       pubBtn.textContent = 'Building & Indexing...';
-      const { data, error } = await actions.triggerPublish();
+      const { error } = await actions.triggerPublish();
       pubBtn.removeAttribute('disabled');
       pubBtn.textContent = 'Publish Static Site';
       if (error) {
         showAlert(error.message || 'Publish failed', true);
-      } else {
-        showAlert(data?.summary || 'Site published successfully!', false);
       }
     });
   }

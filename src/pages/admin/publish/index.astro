@@ -19,22 +19,101 @@ const rollbackAvailable = canRollback();
     alertId="pub-alert"
   >
     <Fragment slot="actions">
-      <button id="pub-run-btn" type="button" class="rounded-xl bg-[var(--accent)] px-5 py-2 text-sm font-semibold text-black hover:opacity-90 cursor-pointer">
+      <button id="pub-run-btn" type="button" class="rounded-xl bg-[var(--accent)] px-5 py-2 text-sm font-semibold text-black hover:opacity-90 cursor-pointer transition-opacity">
         Publish Static Site
       </button>
       {rollbackAvailable && (
-        <button id="pub-rb-btn" type="button" class="rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-elevated)] px-4 py-2 text-sm font-medium text-[var(--text-primary)] hover:border-amber-400 cursor-pointer">
+        <button id="pub-rb-btn" type="button" class="rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-elevated)] px-4 py-2 text-sm font-medium text-[var(--text-primary)] hover:border-amber-400 cursor-pointer transition-colors">
           Rollback Previous
         </button>
       )}
     </Fragment>
   </AdminStickyHeader>
 
-  <div class="space-y-4">
+  <!-- Live Realtime Build Stepper & Console Panel -->
+  <div id="live-publish-panel" class="hidden mb-8 rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-elevated)] p-6 space-y-5 transition-all">
+    <!-- Header: Status Badge, Title, Live Timer -->
+    <div class="flex flex-wrap items-center justify-between gap-3 border-b border-[var(--border-subtle)] pb-4">
+      <div class="flex items-center gap-3">
+        <span id="live-status-badge" class="rounded-lg px-2.5 py-1 text-xs font-bold uppercase tracking-wider bg-blue-500/15 text-blue-400 animate-pulse">
+          RUNNING
+        </span>
+        <h2 id="live-status-title" class="text-sm font-semibold text-[var(--text-primary)]">
+          Publishing static site...
+        </h2>
+      </div>
+      <div class="flex items-center gap-2">
+        <span class="text-xs text-[var(--text-muted)]">Duration:</span>
+        <span id="live-timer" class="font-mono text-xs font-semibold px-2 py-0.5 rounded-md bg-[var(--bg-primary)] border border-[var(--border-subtle)] text-[var(--text-secondary)]">
+          00:00
+        </span>
+      </div>
+    </div>
+
+    <!-- 4-Stage Stepper -->
+    <div class="grid grid-cols-2 gap-3 sm:grid-cols-4">
+      <!-- Stage 1 -->
+      <div data-stage-card="materialize" class="stage-card rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-primary)] p-3 space-y-1 transition-all">
+        <div class="flex items-center justify-between">
+          <span class="text-[10px] font-mono text-[var(--text-muted)]">STAGE 1</span>
+          <span data-stage-icon class="text-xs">⏳</span>
+        </div>
+        <p class="text-xs font-semibold text-[var(--text-primary)]">Materialize MDX</p>
+        <p class="text-[10px] text-[var(--text-muted)] leading-tight">Database &rarr; MDX files</p>
+      </div>
+
+      <!-- Stage 2 -->
+      <div data-stage-card="build" class="stage-card rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-primary)] p-3 space-y-1 opacity-50 transition-all">
+        <div class="flex items-center justify-between">
+          <span class="text-[10px] font-mono text-[var(--text-muted)]">STAGE 2</span>
+          <span data-stage-icon class="text-xs">⏳</span>
+        </div>
+        <p class="text-xs font-semibold text-[var(--text-primary)]">Astro Static Build</p>
+        <p class="text-[10px] text-[var(--text-muted)] leading-tight">SSG HTML & client build</p>
+      </div>
+
+      <!-- Stage 3 -->
+      <div data-stage-card="pagefind" class="stage-card rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-primary)] p-3 space-y-1 opacity-50 transition-all">
+        <div class="flex items-center justify-between">
+          <span class="text-[10px] font-mono text-[var(--text-muted)]">STAGE 3</span>
+          <span data-stage-icon class="text-xs">⏳</span>
+        </div>
+        <p class="text-xs font-semibold text-[var(--text-primary)]">Pagefind Search</p>
+        <p class="text-[10px] text-[var(--text-muted)] leading-tight">Static index generation</p>
+      </div>
+
+      <!-- Stage 4 -->
+      <div data-stage-card="deploy" class="stage-card rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-primary)] p-3 space-y-1 opacity-50 transition-all">
+        <div class="flex items-center justify-between">
+          <span class="text-[10px] font-mono text-[var(--text-muted)]">STAGE 4</span>
+          <span data-stage-icon class="text-xs">⏳</span>
+        </div>
+        <p class="text-xs font-semibold text-[var(--text-primary)]">Atomic Swap</p>
+        <p class="text-[10px] text-[var(--text-muted)] leading-tight">Deploy to live public folder</p>
+      </div>
+    </div>
+
+    <!-- Live Terminal Console Output -->
+    <div class="rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-primary)] overflow-hidden">
+      <div class="flex items-center justify-between border-b border-[var(--border-subtle)] px-4 py-2 bg-[var(--bg-elevated)]/60 text-xs">
+        <span class="font-mono text-[11px] text-[var(--text-muted)] flex items-center gap-2">
+          <span class="h-2 w-2 rounded-full bg-emerald-400 animate-pulse"></span>
+          Live Console Log
+        </span>
+        <button type="button" id="copy-live-logs" class="text-[11px] text-[var(--accent)] hover:underline cursor-pointer">
+          Copy Logs
+        </button>
+      </div>
+      <pre id="live-logs-terminal" class="p-4 font-mono text-xs text-emerald-400/90 max-h-64 overflow-y-auto whitespace-pre-wrap leading-relaxed select-text bg-[#0b0f17]"></pre>
+    </div>
+  </div>
+
+  <!-- Historical Jobs List Container -->
+  <div id="jobs-container" class="space-y-4">
     {jobs.length > 0 ? (
       jobs.map((job) => (
-        <details class="rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-elevated)] p-5">
-          <summary class="flex flex-wrap items-center justify-between gap-4 cursor-pointer">
+        <details class="job-item rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-elevated)] p-5 transition-all">
+          <summary class="flex flex-wrap items-center justify-between gap-4 cursor-pointer select-none">
             <div class="flex items-center gap-3">
               <span class="font-mono text-xs text-[var(--text-muted)]">#{job.id}</span>
               <span
@@ -59,7 +138,7 @@ const rollbackAvailable = canRollback();
         </details>
       ))
     ) : (
-      <div class="rounded-2xl border border-dashed border-[var(--border-subtle)] p-10 text-center text-sm text-[var(--text-muted)]">
+      <div id="jobs-empty-placeholder" class="rounded-2xl border border-dashed border-[var(--border-subtle)] p-10 text-center text-sm text-[var(--text-muted)]">
         No publishing runs yet. Click "Publish Static Site" to generate the initial static build and Pagefind search index.
       </div>
     )}
@@ -69,37 +148,304 @@ const rollbackAvailable = canRollback();
 <script>
   import { actions } from 'astro:actions';
 
-  const pubBtn = document.getElementById('pub-run-btn');
-  const rbBtn = document.getElementById('pub-rb-btn');
+  const pubBtn = document.getElementById('pub-run-btn') as HTMLButtonElement | null;
+  const rbBtn = document.getElementById('pub-rb-btn') as HTMLButtonElement | null;
   const alertBox = document.getElementById('pub-alert');
 
-  if (pubBtn && alertBox) {
+  const livePanel = document.getElementById('live-publish-panel');
+  const liveBadge = document.getElementById('live-status-badge');
+  const liveTitle = document.getElementById('live-status-title');
+  const liveTimer = document.getElementById('live-timer');
+  const liveTerminal = document.getElementById('live-logs-terminal');
+  const copyLogsBtn = document.getElementById('copy-live-logs');
+  const jobsContainer = document.getElementById('jobs-container');
+  const emptyPlaceholder = document.getElementById('jobs-empty-placeholder');
+
+  const stageCards = document.querySelectorAll<HTMLElement>('[data-stage-card]');
+
+  let timerInterval: ReturnType<typeof setInterval> | null = null;
+  let startTimeMs: number | null = null;
+
+  function startTimer(initialStartIso?: string) {
+    if (timerInterval) clearInterval(timerInterval);
+    startTimeMs = initialStartIso ? new Date(initialStartIso).getTime() : Date.now();
+    timerInterval = setInterval(() => {
+      if (!startTimeMs || !liveTimer) return;
+      const elapsedSec = Math.floor((Date.now() - startTimeMs) / 1000);
+      const mins = String(Math.floor(elapsedSec / 60)).padStart(2, '0');
+      const secs = String(elapsedSec % 60).padStart(2, '0');
+      liveTimer.textContent = `${mins}:${secs}`;
+    }, 1000);
+  }
+
+  function stopTimer() {
+    if (timerInterval) {
+      clearInterval(timerInterval);
+      timerInterval = null;
+    }
+  }
+
+  const STAGES_ORDER = ['materialize', 'build', 'pagefind', 'deploy'];
+
+  function updateStepper(currentStage: string, isFailed = false) {
+    const currentIndex = STAGES_ORDER.indexOf(currentStage);
+
+    stageCards.forEach((card) => {
+      const stageName = card.dataset.stageCard;
+      if (!stageName) return;
+      const cardIndex = STAGES_ORDER.indexOf(stageName);
+      const icon = card.querySelector('[data-stage-icon]');
+
+      if (isFailed && cardIndex === currentIndex) {
+        card.className =
+          'stage-card rounded-xl border border-red-500/40 bg-red-500/10 p-3 space-y-1 text-red-400 shadow-sm';
+        if (icon) icon.textContent = '❌';
+      } else if (cardIndex < currentIndex || currentStage === 'complete') {
+        card.className =
+          'stage-card rounded-xl border border-emerald-500/30 bg-emerald-500/10 p-3 space-y-1 text-emerald-400 opacity-100';
+        if (icon) icon.textContent = '✅';
+      } else if (cardIndex === currentIndex) {
+        card.className =
+          'stage-card rounded-xl border border-[var(--accent)] bg-[var(--accent)]/10 p-3 space-y-1 text-[var(--accent)] opacity-100 animate-pulse shadow-sm';
+        if (icon) icon.textContent = '🔄';
+      } else {
+        card.className =
+          'stage-card rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-primary)] p-3 space-y-1 opacity-40';
+        if (icon) icon.textContent = '⏳';
+      }
+    });
+  }
+
+  function appendLog(line: string) {
+    if (!liveTerminal) return;
+    liveTerminal.textContent += line + '\n';
+    liveTerminal.scrollTop = liveTerminal.scrollHeight;
+  }
+
+  function insertCompletedJobCard(job: {
+    jobId: number;
+    status: string;
+    summary: string;
+    errorMessage?: string;
+    logs?: string;
+    finishedAt?: string;
+  }) {
+    if (!jobsContainer) return;
+    if (emptyPlaceholder) emptyPlaceholder.classList.add('hidden');
+
+    const statusBg =
+      job.status === 'success'
+        ? 'bg-emerald-500/15 text-emerald-400'
+        : job.status === 'failed'
+          ? 'bg-red-500/15 text-red-400'
+          : job.status === 'rolled_back'
+            ? 'bg-amber-500/15 text-amber-400'
+            : 'bg-blue-500/15 text-blue-400';
+
+    const card = document.createElement('details');
+    card.className =
+      'job-item rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-elevated)] p-5 transition-all animate-fade-in';
+    card.open = true;
+
+    const dateStr = job.finishedAt
+      ? new Date(job.finishedAt).toLocaleDateString('en-US', {
+          month: 'short',
+          day: 'numeric',
+          year: 'numeric',
+          hour: '2-digit',
+          minute: '2-digit',
+        })
+      : 'Just now';
+
+    card.innerHTML = `
+      <summary class="flex flex-wrap items-center justify-between gap-4 cursor-pointer select-none">
+        <div class="flex items-center gap-3">
+          <span class="font-mono text-xs text-[var(--text-muted)]">#${job.jobId}</span>
+          <span class="rounded-md px-2 py-0.5 text-xs font-semibold uppercase ${statusBg}">
+            ${job.status}
+          </span>
+          <span class="text-sm font-medium text-[var(--text-primary)]">${job.summary || job.errorMessage || ''}</span>
+        </div>
+        <span class="text-xs text-[var(--text-muted)]">${dateStr}</span>
+      </summary>
+      ${
+        job.logs
+          ? `<pre class="mt-4 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-primary)] p-4 font-mono text-xs text-[var(--text-secondary)] overflow-x-auto whitespace-pre-wrap">${job.logs}</pre>`
+          : ''
+      }
+    `;
+
+    jobsContainer.insertBefore(card, jobsContainer.firstChild);
+  }
+
+  // Connect to SSE stream
+  function initEventSource() {
+    const es = new EventSource('/api/admin/publish/stream');
+
+    es.addEventListener('init', (e) => {
+      try {
+        const state = JSON.parse(e.data);
+        if (state.status === 'running') {
+          if (livePanel) livePanel.classList.remove('hidden');
+          if (pubBtn) {
+            pubBtn.setAttribute('disabled', 'true');
+            pubBtn.textContent = 'Building & Indexing...';
+          }
+          if (liveBadge) {
+            liveBadge.className =
+              'rounded-lg px-2.5 py-1 text-xs font-bold uppercase tracking-wider bg-blue-500/15 text-blue-400 animate-pulse';
+            liveBadge.textContent = 'RUNNING';
+          }
+          if (liveTitle) liveTitle.textContent = 'Publishing static site...';
+          if (liveTerminal && state.logs) {
+            liveTerminal.textContent = state.logs.join('\n') + '\n';
+            liveTerminal.scrollTop = liveTerminal.scrollHeight;
+          }
+          startTimer(state.startedAt);
+          updateStepper(state.currentStage);
+        }
+      } catch {}
+    });
+
+    es.addEventListener('stage', (e) => {
+      try {
+        const data = JSON.parse(e.data);
+        if (livePanel) livePanel.classList.remove('hidden');
+        if (liveTitle) liveTitle.textContent = data.message || `Stage: ${data.stage}`;
+        updateStepper(data.stage);
+      } catch {}
+    });
+
+    es.addEventListener('log', (e) => {
+      try {
+        const data = JSON.parse(e.data);
+        appendLog(data.line);
+      } catch {}
+    });
+
+    es.addEventListener('complete', (e) => {
+      try {
+        const data = JSON.parse(e.data);
+        stopTimer();
+        if (pubBtn) {
+          pubBtn.removeAttribute('disabled');
+          pubBtn.textContent = 'Publish Static Site';
+        }
+
+        if (data.status === 'success') {
+          updateStepper('complete');
+          if (liveBadge) {
+            liveBadge.className =
+              'rounded-lg px-2.5 py-1 text-xs font-bold uppercase tracking-wider bg-emerald-500/15 text-emerald-400';
+            liveBadge.textContent = 'SUCCESS';
+          }
+          if (liveTitle) liveTitle.textContent = data.summary;
+          if (alertBox) {
+            alertBox.textContent = `✓ ${data.summary}`;
+            alertBox.className = 'mt-3 rounded-xl px-4 py-2.5 text-sm bg-emerald-500/15 text-emerald-400';
+            alertBox.classList.remove('hidden');
+          }
+        } else if (data.status === 'rolled_back') {
+          if (liveBadge) {
+            liveBadge.className =
+              'rounded-lg px-2.5 py-1 text-xs font-bold uppercase tracking-wider bg-amber-500/15 text-amber-400';
+            liveBadge.textContent = 'ROLLED BACK';
+          }
+          if (liveTitle) liveTitle.textContent = data.summary;
+          if (alertBox) {
+            alertBox.textContent = `✓ ${data.summary}`;
+            alertBox.className = 'mt-3 rounded-xl px-4 py-2.5 text-sm bg-amber-500/15 text-amber-400';
+            alertBox.classList.remove('hidden');
+          }
+        } else {
+          updateStepper('complete', true);
+          if (liveBadge) {
+            liveBadge.className =
+              'rounded-lg px-2.5 py-1 text-xs font-bold uppercase tracking-wider bg-red-500/15 text-red-400';
+            liveBadge.textContent = 'FAILED';
+          }
+          if (liveTitle) liveTitle.textContent = data.errorMessage || data.summary;
+          if (alertBox) {
+            alertBox.textContent = `✕ ${data.errorMessage || data.summary}`;
+            alertBox.className = 'mt-3 rounded-xl px-4 py-2.5 text-sm bg-red-500/15 text-red-400';
+            alertBox.classList.remove('hidden');
+          }
+        }
+
+        insertCompletedJobCard(data);
+      } catch {}
+    });
+
+    es.onerror = () => {
+      // Reconnect handled automatically by EventSource
+    };
+  }
+
+  initEventSource();
+
+  // Click triggers
+  if (pubBtn) {
     pubBtn.addEventListener('click', async () => {
       pubBtn.setAttribute('disabled', 'true');
       pubBtn.textContent = 'Building & Indexing...';
-      alertBox.classList.add('hidden');
+      if (alertBox) alertBox.classList.add('hidden');
+
+      if (livePanel) livePanel.classList.remove('hidden');
+      if (liveTerminal) liveTerminal.textContent = '';
+      if (liveBadge) {
+        liveBadge.className =
+          'rounded-lg px-2.5 py-1 text-xs font-bold uppercase tracking-wider bg-blue-500/15 text-blue-400 animate-pulse';
+        liveBadge.textContent = 'RUNNING';
+      }
+      if (liveTitle) liveTitle.textContent = 'Initializing build pipeline...';
+      startTimer();
+      updateStepper('materialize');
+
       const { error } = await actions.triggerPublish();
       pubBtn.removeAttribute('disabled');
       pubBtn.textContent = 'Publish Static Site';
+
       if (error) {
-        alertBox.textContent = error.message || 'Publish failed.';
-        alertBox.className = 'mt-3 rounded-xl px-4 py-2.5 text-sm bg-red-500/15 text-red-400';
-      } else {
-        window.location.reload();
+        stopTimer();
+        if (alertBox) {
+          alertBox.textContent = error.message || 'Publish failed.';
+          alertBox.className = 'mt-3 rounded-xl px-4 py-2.5 text-sm bg-red-500/15 text-red-400';
+          alertBox.classList.remove('hidden');
+        }
       }
     });
   }
 
-  if (rbBtn && alertBox) {
+  if (rbBtn) {
     rbBtn.addEventListener('click', async () => {
       if (!confirm('Restore previous published static build?')) return;
-      const { error } = await actions.triggerRollback();
+      rbBtn.setAttribute('disabled', 'true');
+      const { data, error } = await actions.triggerRollback();
+      rbBtn.removeAttribute('disabled');
+
       if (error) {
-        alertBox.textContent = error.message || 'Rollback failed.';
-        alertBox.className = 'mt-3 rounded-xl px-4 py-2.5 text-sm bg-red-500/15 text-red-400';
+        if (alertBox) {
+          alertBox.textContent = error.message || 'Rollback failed.';
+          alertBox.className = 'mt-3 rounded-xl px-4 py-2.5 text-sm bg-red-500/15 text-red-400';
+          alertBox.classList.remove('hidden');
+        }
       } else {
-        window.location.reload();
+        if (alertBox) {
+          alertBox.textContent = `✓ ${data?.message || 'Rolled back successfully.'}`;
+          alertBox.className = 'mt-3 rounded-xl px-4 py-2.5 text-sm bg-amber-500/15 text-amber-400';
+          alertBox.classList.remove('hidden');
+        }
       }
     });
   }
+
+  // Copy logs button
+  copyLogsBtn?.addEventListener('click', async () => {
+    if (!liveTerminal) return;
+    await navigator.clipboard.writeText(liveTerminal.textContent || '');
+    copyLogsBtn.textContent = 'Copied!';
+    setTimeout(() => {
+      if (copyLogsBtn) copyLogsBtn.textContent = 'Copy Logs';
+    }, 1500);
+  });
 </script>
