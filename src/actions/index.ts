@@ -28,6 +28,7 @@ import {
 } from '../lib/auth';
 import { getLocalizedSectionPath, getPostUrl, getProjectUrl } from '../lib/i18n';
 import { removeUploadedFile } from '../lib/media';
+import { normalizePortfolioTags } from '../lib/portfolio-data';
 import { renderSafeMdxPreview } from '../lib/mdx/preview';
 import { estimateReadingTimeMinutes, validateRestrictedMdx } from '../lib/mdx/validator';
 import { rollbackLastPublish, runPublishPipeline } from '../lib/publish';
@@ -56,13 +57,16 @@ async function syncTags(
   kind: 'topic' | 'tech',
   rawTagNames: string[],
 ): Promise<number[]> {
-  const cleaned = Array.from(
-    new Set(
-      rawTagNames
-        .map((t) => t.trim().replace(/\.js\b/gi, 'js'))
-        .filter((t) => t.length > 0 && t.length <= 48),
-    ),
-  );
+  const cleaned =
+    kind === 'tech'
+      ? normalizePortfolioTags(rawTagNames)
+      : Array.from(
+          new Set(
+            rawTagNames
+              .map((t) => t.trim().replace(/\.js\b/gi, 'js'))
+              .filter((t) => t.length > 0 && t.length <= 48),
+          ),
+        );
   const tagIds: number[] = [];
   const now = new Date();
 

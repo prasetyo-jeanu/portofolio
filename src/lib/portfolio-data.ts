@@ -68,19 +68,10 @@ export function buildProjectMdx(sections: PortfolioCopyItem[]): string {
     .join('\n\n');
 }
 
-/**
- * Normalizes and deduplicates stack tags case-insensitively while preserving display casing.
- */
-export function normalizePortfolioTags(rawTags: string[]): string[] {
-  const seen = new Set<string>();
-  const normalized: string[] = [];
-  for (const tag of rawTags) {
-    const clean = tag.trim().replace(/\.js\b/gi, 'js');
-    if (!clean) continue;
-    const key = clean.toLowerCase();
-    if (seen.has(key)) continue;
-    seen.add(key);
-    normalized.push(clean);
-  }
-  return normalized;
-}
+export {
+  STANDARDIZED_TECH_STACK_TAGS,
+  type StandardizedTechTag,
+  TAG_SYNONYMS,
+  normalizeTechStackTag,
+  normalizePortfolioTags,
+} from './tech-stack-config';

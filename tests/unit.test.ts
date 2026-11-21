@@ -9,6 +9,7 @@ import {
 import { renderSafeMdxPreview } from '../src/lib/mdx/preview';
 import { detectAllowedImageType, sanitizeBaseFilename } from '../src/lib/media';
 import { buildProjectMdx, normalizePortfolioTags } from '../src/lib/portfolio-data';
+import { STANDARDIZED_TECH_STACK_TAGS } from '../src/lib/tech-stack-config';
 import { loadPortfolioEntries } from '../src/lib/portfolio-importer';
 import {
   loadFreelanceEntries,
@@ -198,6 +199,20 @@ describe('Structured portfolio dataset', () => {
     expect(mdx).toBe('## What I Built\n\nBuilt a gateway.\n\n## Impact\n\nReduced latency.');
     expect(validateRestrictedMdx(mdx).valid).toBe(true);
     expect(normalizePortfolioTags(['Node.js', ' node.js ', 'Kafka', ''])).toEqual(['Nodejs', 'Kafka']);
+    expect(
+      normalizePortfolioTags(['Tailwind CSS', 'VueJs', 'Vue', 'ReactJs', 'Bootstrap CSS', 'NodeJs']),
+    ).toEqual(['Tailwind', 'Vuejs', 'React', 'Bootstrap', 'Nodejs']);
+    expect(normalizePortfolioTags(['AI-assisted development'])).toEqual([]);
+  });
+
+  test('has exactly 44 standardized tech stack tags in canonical order', () => {
+    expect(STANDARDIZED_TECH_STACK_TAGS.length).toBe(44);
+    expect(STANDARDIZED_TECH_STACK_TAGS).toContain('Tailwind');
+    expect(STANDARDIZED_TECH_STACK_TAGS).toContain('Vuejs');
+    expect(STANDARDIZED_TECH_STACK_TAGS).toContain('Nodejs');
+    expect(STANDARDIZED_TECH_STACK_TAGS).toContain('React');
+    expect(STANDARDIZED_TECH_STACK_TAGS).not.toContain('Tailwind CSS');
+    expect(STANDARDIZED_TECH_STACK_TAGS).not.toContain('AI-assisted development');
   });
 
   test('loads all 14 bilingual project.json files with 1:1 WebP images', () => {
@@ -335,16 +350,16 @@ describe('Freelance portfolio parser', () => {
     const parsed = parseFreelanceSourceText(sample);
     expect(parsed).toHaveLength(2);
     expect(parsed[0].techStack).toEqual([
-      'NodeJs',
+      'Nodejs',
       'Fastify',
       'Express',
-      'VueJs',
+      'Vuejs',
       'SPA',
       'Vuetify',
       'PostgreSQL',
       'Git',
     ]);
-    expect(parsed[1].techStack).toEqual(['Puppeteer', 'NodeJs']);
+    expect(parsed[1].techStack).toEqual(['Puppeteer', 'Nodejs']);
   });
 
   test('parses all 12 English freelance entries from portfolio_additional_projects_en.md in matching order', () => {

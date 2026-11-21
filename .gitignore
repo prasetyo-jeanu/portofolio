@@ -37,6 +37,7 @@ Thumbs.db
 
 # Porto prompts & private notes (never commit)
 porto_prompt/
+prompts/
 
 # Agent & IDE internals
 .superpowers/
