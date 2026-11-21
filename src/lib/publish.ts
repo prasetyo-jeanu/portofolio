@@ -1,10 +1,40 @@
 import fs from 'node:fs';
 import path from 'node:path';
+import { EventEmitter } from 'node:events';
 import { desc, eq } from 'drizzle-orm';
 import { db } from '../db';
 import { publishingJobs } from '../db/schema';
 import { env } from './env';
 import { materializeContentFromDb } from '../../scripts/materialize-content';
+
+export type PublishStage = 'idle' | 'materialize' | 'build' | 'pagefind' | 'deploy' | 'complete';
+
+export interface ActivePublishState {
+  jobId: number | null;
+  status: 'idle' | 'running' | 'success' | 'failed' | 'rolled_back';
+  currentStage: PublishStage;
+  startedAt: string | null;
+  finishedAt: string | null;
+  logs: string[];
+  summary?: string;
+  errorMessage?: string;
+}
+
+export const publishEmitter = new EventEmitter();
+publishEmitter.setMaxListeners(50);
+
+let activeState: ActivePublishState = {
+  jobId: null,
+  status: 'idle',
+  currentStage: 'idle',
+  startedAt: null,
+  finishedAt: null,
+  logs: [],
+};
+
+export function getActivePublishState(): ActivePublishState {
+  return { ...activeState, logs: [...activeState.logs] };
+}
 
 let inMemoryLock = false;
 
@@ -37,6 +67,7 @@ function safeMoveDir(src: string, dest: string): void {
 async function runCommandCapture(
   cmd: string[],
   extraEnv: Record<string, string> = {},
+  onLine?: (line: string) => void,
 ): Promise<{ exitCode: number; stdout: string; stderr: string }> {
   const proc = Bun.spawn(cmd, {
     cwd: process.cwd(),
@@ -45,9 +76,44 @@ async function runCommandCapture(
     stderr: 'pipe',
   });
 
+  const readStream = async (stream: any) => {
+    if (!stream) return '';
+    const reader = stream.getReader();
+    const decoder = new TextDecoder();
+    let accumulated = '';
+    let buffer = '';
+
+    try {
+      while (true) {
+        const { done, value } = await reader.read();
+        if (done) break;
+        const text = decoder.decode(value, { stream: true });
+        accumulated += text;
+        buffer += text;
+
+        const lines = buffer.split('\n');
+        buffer = lines.pop() || '';
+        for (const line of lines) {
+          const trimmed = line.trimEnd();
+          if (trimmed && onLine) {
+            onLine(trimmed);
+          }
+        }
+      }
+
+      if (buffer.trim() && onLine) {
+        onLine(buffer.trimEnd());
+      }
+    } finally {
+      reader.releaseLock();
+    }
+
+    return accumulated;
+  };
+
   const [stdout, stderr, exitCode] = await Promise.all([
-    new Response(proc.stdout).text(),
-    new Response(proc.stderr).text(),
+    readStream(proc.stdout),
+    readStream(proc.stderr),
     proc.exited,
   ]);
 
@@ -82,7 +148,10 @@ export async function isPublishRunning(): Promise<boolean> {
   return true;
 }
 
-export async function runPublishPipeline(userId: number | null, triggerSource = 'admin'): Promise<{
+export async function runPublishPipeline(
+  userId: number | null,
+  triggerSource = 'admin',
+): Promise<{
   jobId: number;
   status: 'success' | 'failed';
   summary: string;
@@ -95,8 +164,22 @@ export async function runPublishPipeline(userId: number | null, triggerSource = 
   inMemoryLock = true;
   const startedAt = new Date();
   const logLines: string[] = [];
+
   const log = (msg: string) => {
-    logLines.push(`[${new Date().toISOString()}] ${msg}`);
+    const ts = new Date().toISOString();
+    const line = `[${ts}] ${msg}`;
+    logLines.push(line);
+    activeState.logs.push(line);
+    if (activeState.logs.length > 800) {
+      activeState.logs.shift();
+    }
+    publishEmitter.emit('log', { line, timestamp: ts });
+  };
+
+  const setStage = (stage: PublishStage, message: string) => {
+    activeState.currentStage = stage;
+    publishEmitter.emit('stage', { stage, message });
+    log(message);
   };
 
   const [result] = await db
@@ -115,8 +198,18 @@ export async function runPublishPipeline(userId: number | null, triggerSource = 
     .where(eq(publishingJobs.id, result.insertId))
     .limit(1);
 
+  activeState = {
+    jobId: job.id,
+    status: 'running',
+    currentStage: 'materialize',
+    startedAt: startedAt.toISOString(),
+    finishedAt: null,
+    logs: [],
+  };
+  publishEmitter.emit('state', getActivePublishState());
+
   try {
-    log('Starting content materialization from database...');
+    setStage('materialize', 'Materializing published database content to MDX...');
     const { postsCount, projectsCount } = await materializeContentFromDb();
     log(`Materialized ${postsCount} published post(s) and ${projectsCount} published project(s).`);
 
@@ -127,12 +220,12 @@ export async function runPublishPipeline(userId: number | null, triggerSource = 
     }
     fs.mkdirSync(STAGING_DIR, { recursive: true });
 
-    log('Running Astro build into isolated staging directory...');
-    const buildRes = await runCommandCapture(['bun', '--bun', 'astro', 'build'], {
-      ASTRO_OUT_DIR: STAGING_OUT_DIR,
-    });
-    if (buildRes.stdout.trim()) log(buildRes.stdout.trim());
-    if (buildRes.stderr.trim()) log(buildRes.stderr.trim());
+    setStage('build', 'Running Astro SSG static site build into staging directory...');
+    const buildRes = await runCommandCapture(
+      ['bun', '--bun', 'astro', 'build'],
+      { ASTRO_OUT_DIR: STAGING_OUT_DIR },
+      (line) => log(`[astro] ${line}`),
+    );
 
     if (buildRes.exitCode !== 0) {
       const errDetails = [buildRes.stderr, buildRes.stdout].filter(Boolean).join('\n').trim();
@@ -144,10 +237,12 @@ export async function runPublishPipeline(userId: number | null, triggerSource = 
       throw new Error('Client output directory was not created by Astro build.');
     }
 
-    log('Generating Pagefind search index...');
-    const pagefindRes = await runCommandCapture(['bunx', 'pagefind', '--site', builtClientDir]);
-    if (pagefindRes.stdout.trim()) log(pagefindRes.stdout.trim());
-    if (pagefindRes.stderr.trim()) log(pagefindRes.stderr.trim());
+    setStage('pagefind', 'Generating Pagefind search index...');
+    const pagefindRes = await runCommandCapture(
+      ['bunx', 'pagefind', '--site', builtClientDir],
+      {},
+      (line) => log(`[pagefind] ${line}`),
+    );
 
     if (pagefindRes.exitCode !== 0) {
       const errDetails = [pagefindRes.stderr, pagefindRes.stdout].filter(Boolean).join('\n').trim();
@@ -168,6 +263,7 @@ export async function runPublishPipeline(userId: number | null, triggerSource = 
       }
     }
 
+    setStage('deploy', 'Deploying client build to live public directory atomically...');
     log('Backing up previous public directory snapshot...');
     if (fs.existsSync(PREV_DIST_DIR)) {
       fs.rmSync(PREV_DIST_DIR, { recursive: true, force: true });
@@ -176,7 +272,7 @@ export async function runPublishPipeline(userId: number | null, triggerSource = 
       safeCopyDir(env.PUBLIC_DIST_DIR, PREV_DIST_DIR);
     }
 
-    log('Deploying new client build to live public directory...');
+    log('Copying new client build to live public directory...');
     safeCopyDir(builtClientDir, env.PUBLIC_DIST_DIR);
 
     if (fs.existsSync(STAGING_DIR)) {
@@ -186,17 +282,31 @@ export async function runPublishPipeline(userId: number | null, triggerSource = 
     }
 
     const summary = `Published ${postsCount} post(s) and ${projectsCount} project(s) with updated sitemap & Pagefind index.`;
-    log(summary);
+    setStage('complete', summary);
 
+    const finishedAt = new Date();
     await db
       .update(publishingJobs)
       .set({
         status: 'success',
         summary,
         logs: logLines.join('\n'),
-        finishedAt: new Date(),
+        finishedAt,
       })
       .where(eq(publishingJobs.id, job.id));
+
+    activeState.status = 'success';
+    activeState.finishedAt = finishedAt.toISOString();
+    activeState.summary = summary;
+
+    publishEmitter.emit('complete', {
+      jobId: job.id,
+      status: 'success',
+      summary,
+      logs: logLines.join('\n'),
+      startedAt: startedAt.toISOString(),
+      finishedAt: finishedAt.toISOString(),
+    });
 
     return { jobId: job.id, status: 'success', summary };
   } catch (error) {
@@ -209,15 +319,30 @@ export async function runPublishPipeline(userId: number | null, triggerSource = 
       } catch {}
     }
 
+    const finishedAt = new Date();
     await db
       .update(publishingJobs)
       .set({
         status: 'failed',
         errorMessage,
         logs: logLines.join('\n'),
-        finishedAt: new Date(),
+        finishedAt,
       })
       .where(eq(publishingJobs.id, job.id));
+
+    activeState.status = 'failed';
+    activeState.finishedAt = finishedAt.toISOString();
+    activeState.errorMessage = errorMessage;
+
+    publishEmitter.emit('complete', {
+      jobId: job.id,
+      status: 'failed',
+      summary: 'Publishing failed; previous live site remains active.',
+      errorMessage,
+      logs: logLines.join('\n'),
+      startedAt: startedAt.toISOString(),
+      finishedAt: finishedAt.toISOString(),
+    });
 
     return {
       jobId: job.id,
@@ -255,14 +380,26 @@ export async function rollbackLastPublish(userId: number | null): Promise<{
   }
 
   const now = new Date();
-  await db.insert(publishingJobs).values({
+  const summary = 'Rolled back live public static files to previous snapshot.';
+  const logs = `[${now.toISOString()}] Rolled back ${env.PUBLIC_DIST_DIR} from ${PREV_DIST_DIR}.`;
+
+  const [insertRes] = await db.insert(publishingJobs).values({
     status: 'rolled_back',
     triggerSource: 'admin-rollback',
     triggeredByUserId: userId,
-    summary: 'Rolled back live public static files to previous snapshot.',
-    logs: `[${now.toISOString()}] Rolled back ${env.PUBLIC_DIST_DIR} from ${PREV_DIST_DIR}.`,
+    summary,
+    logs,
     startedAt: now,
     finishedAt: now,
+  });
+
+  publishEmitter.emit('complete', {
+    jobId: insertRes.insertId,
+    status: 'rolled_back',
+    summary,
+    logs,
+    startedAt: now.toISOString(),
+    finishedAt: now.toISOString(),
   });
 
   return { success: true, message: 'Successfully rolled back to previous published snapshot.' };
