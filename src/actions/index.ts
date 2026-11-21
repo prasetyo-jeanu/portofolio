@@ -75,7 +75,7 @@ async function syncTags(
     if (!tagSlug) continue;
     const existing = await db.select().from(tags).where(eq(tags.slug, tagSlug)).limit(1);
     if (existing.length > 0) {
-      if (existing[0].name !== name) {
+      if (existing[0].name !== name && (kind === 'tech' || existing[0].kind !== 'tech')) {
         await db.update(tags).set({ name }).where(eq(tags.id, existing[0].id));
       }
       tagIds.push(existing[0].id);

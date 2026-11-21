@@ -1,5 +1,5 @@
 ---
-import { STANDARDIZED_TECH_STACK_TAGS } from '../../lib/tech-stack-config';
+import { STANDARDIZED_TECH_STACK_TAGS, normalizePortfolioTags } from '../../lib/tech-stack-config';
 
 interface Props {
   inputId: string;
@@ -15,8 +15,8 @@ const {
   hint = 'Klik tag untuk memilih atau membatalkan pilihan. Pemisahan koma dibuat otomatis.',
 } = Astro.props;
 
-// Filter out empty or duplicate tags, normalized
-const cleanInitial = Array.from(new Set(initialTags.map((t) => t.trim()).filter(Boolean)));
+// Normalize and deduplicate initial tags against standardized configuration
+const cleanInitial = normalizePortfolioTags(initialTags);
 ---
 
 <div class="tech-stack-picker space-y-3" data-tech-picker data-input-id={inputId}>
@@ -106,6 +106,7 @@ const cleanInitial = Array.from(new Set(initialTags.map((t) => t.trim()).filter(
             type="button"
             data-tag-btn={tag}
             data-selected={isSelected ? 'true' : 'false'}
+            aria-pressed={isSelected ? 'true' : 'false'}
             class:list={[
               'inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-xs font-medium cursor-pointer transition-all border',
               isSelected
@@ -188,14 +189,11 @@ const cleanInitial = Array.from(new Set(initialTags.map((t) => t.trim()).filter(
           const removeBtn = document.createElement('button');
           removeBtn.type = 'button';
           removeBtn.setAttribute('data-remove-tag', tag);
+          removeBtn.setAttribute('aria-label', `Hapus ${tag}`);
           removeBtn.className =
             'hover:opacity-75 focus:outline-hidden cursor-pointer text-black/70 hover:text-black font-bold text-sm leading-none';
           removeBtn.innerHTML = '&times;';
           removeBtn.title = `Hapus ${tag}`;
-          removeBtn.addEventListener('click', (e) => {
-            e.stopPropagation();
-            toggleTag(tag, false);
-          });
 
           chip.appendChild(label);
           chip.appendChild(removeBtn);
@@ -208,6 +206,7 @@ const cleanInitial = Array.from(new Set(initialTags.map((t) => t.trim()).filter(
           if (!tag) return;
           const isSel = selected.has(tag);
           btn.dataset.selected = isSel ? 'true' : 'false';
+          btn.setAttribute('aria-pressed', isSel ? 'true' : 'false');
 
           const check = btn.querySelector('[data-check-icon]');
           if (isSel) {
@@ -237,6 +236,15 @@ const cleanInitial = Array.from(new Set(initialTags.map((t) => t.trim()).filter(
         updateUI();
       }
 
+      // Event delegation for chip removal (handles both SSR and dynamic chips)
+      selectedContainer.addEventListener('click', (e) => {
+        const btn = (e.target as Element).closest<HTMLButtonElement>('[data-remove-tag]');
+        if (!btn) return;
+        e.stopPropagation();
+        const tag = btn.dataset.removeTag;
+        if (tag) toggleTag(tag, false);
+      });
+
       // Event listener for cloud buttons
       tagButtons.forEach((btn) => {
         btn.addEventListener('click', () => {
@@ -245,7 +253,11 @@ const cleanInitial = Array.from(new Set(initialTags.map((t) => t.trim()).filter(
         });
       });
 
-      // Filter tags via search input
+      // Filter tags via search input & prevent Enter submitting form
+      searchInput?.addEventListener('keydown', (e) => {
+        if (e.key === 'Enter') e.preventDefault();
+      });
+
       searchInput?.addEventListener('input', () => {
         const query = searchInput.value.trim().toLowerCase();
         if (clearSearchBtn) {
@@ -280,10 +292,14 @@ const cleanInitial = Array.from(new Set(initialTags.map((t) => t.trim()).filter(
           updateUI();
         }
       });
+
+      // Run initial sync
+      updateUI();
     });
   }
 
   // Run on page load & Astro view transitions if any
   document.addEventListener('DOMContentLoaded', setupTechPickers);
+  document.addEventListener('astro:page-load', setupTechPickers);
   setupTechPickers();
 </script>
