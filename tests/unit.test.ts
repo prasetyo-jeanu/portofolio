@@ -211,6 +211,10 @@ describe('Structured portfolio dataset', () => {
     expect(STANDARDIZED_TECH_STACK_TAGS).toContain('Vuejs');
     expect(STANDARDIZED_TECH_STACK_TAGS).toContain('Nodejs');
     expect(STANDARDIZED_TECH_STACK_TAGS).toContain('React');
+    expect(STANDARDIZED_TECH_STACK_TAGS).toContain('SEO');
+    expect(STANDARDIZED_TECH_STACK_TAGS).toContain('Scrapy');
+    expect(STANDARDIZED_TECH_STACK_TAGS).not.toContain('Technical SEO');
+    expect(STANDARDIZED_TECH_STACK_TAGS).not.toContain('Python Scrapy');
     expect(STANDARDIZED_TECH_STACK_TAGS).not.toContain('Tailwind CSS');
     expect(STANDARDIZED_TECH_STACK_TAGS).not.toContain('AI-assisted development');
   });
