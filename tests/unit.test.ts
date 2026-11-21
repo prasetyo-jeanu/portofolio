@@ -409,7 +409,7 @@ describe('Freelance portfolio parser', () => {
     expect(parsedSample[0].contribution).toBe('Built a wrapped multi-line tool.');
     expect(parsedSample[0].approach).toBe('Kept stages N5–N4 cleanly aligned.');
     expect(parsedSample[0].impact).toBe('Cut time 50%—faster delivery.');
-    expect(parsedSample[0].techStack).toEqual(['Nodejs', 'Fastify', 'Reactjs']);
+    expect(parsedSample[0].techStack).toEqual(['Nodejs', 'Fastify', 'React']);
   });
 });
 
