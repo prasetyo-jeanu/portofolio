@@ -157,6 +157,10 @@ export async function runPublishPipeline(
   summary: string;
   errorMessage?: string;
 }> {
+  if (inMemoryLock) {
+    throw new Error('A publishing job is already running. Please wait for it to finish.');
+  }
+
   if (await isPublishRunning()) {
     throw new Error('A publishing job is already running. Please wait for it to finish.');
   }
@@ -182,33 +186,31 @@ export async function runPublishPipeline(
     log(message);
   };
 
-  const [result] = await db
-    .insert(publishingJobs)
-    .values({
-      status: 'running',
-      triggerSource,
-      triggeredByUserId: userId,
-      startedAt,
-      logs: '',
-    });
-
-  const [job] = await db
-    .select()
-    .from(publishingJobs)
-    .where(eq(publishingJobs.id, result.insertId))
-    .limit(1);
-
-  activeState = {
-    jobId: job.id,
-    status: 'running',
-    currentStage: 'materialize',
-    startedAt: startedAt.toISOString(),
-    finishedAt: null,
-    logs: [],
-  };
-  publishEmitter.emit('state', getActivePublishState());
+  let jobId: number | null = null;
 
   try {
+    const [result] = await db
+      .insert(publishingJobs)
+      .values({
+        status: 'running',
+        triggerSource,
+        triggeredByUserId: userId,
+        startedAt,
+        logs: '',
+      });
+
+    jobId = result.insertId;
+
+    activeState = {
+      jobId,
+      status: 'running',
+      currentStage: 'materialize',
+      startedAt: startedAt.toISOString(),
+      finishedAt: null,
+      logs: [],
+    };
+    publishEmitter.emit('state', getActivePublishState());
+
     setStage('materialize', 'Materializing published database content to MDX...');
     const { postsCount, projectsCount } = await materializeContentFromDb();
     log(`Materialized ${postsCount} published post(s) and ${projectsCount} published project(s).`);
@@ -270,6 +272,7 @@ export async function runPublishPipeline(
     }
     if (fs.existsSync(env.PUBLIC_DIST_DIR)) {
       safeCopyDir(env.PUBLIC_DIST_DIR, PREV_DIST_DIR);
+      fs.rmSync(env.PUBLIC_DIST_DIR, { recursive: true, force: true });
     }
 
     log('Copying new client build to live public directory...');
@@ -293,22 +296,23 @@ export async function runPublishPipeline(
         logs: logLines.join('\n'),
         finishedAt,
       })
-      .where(eq(publishingJobs.id, job.id));
+      .where(eq(publishingJobs.id, jobId));
 
     activeState.status = 'success';
     activeState.finishedAt = finishedAt.toISOString();
     activeState.summary = summary;
 
     publishEmitter.emit('complete', {
-      jobId: job.id,
+      jobId,
       status: 'success',
+      stage: 'complete',
       summary,
       logs: logLines.join('\n'),
       startedAt: startedAt.toISOString(),
       finishedAt: finishedAt.toISOString(),
     });
 
-    return { jobId: job.id, status: 'success', summary };
+    return { jobId, status: 'success', summary };
   } catch (error) {
     const errorMessage = error instanceof Error ? error.message : String(error);
     log(`ERROR: ${errorMessage}`);
@@ -320,23 +324,26 @@ export async function runPublishPipeline(
     }
 
     const finishedAt = new Date();
-    await db
-      .update(publishingJobs)
-      .set({
-        status: 'failed',
-        errorMessage,
-        logs: logLines.join('\n'),
-        finishedAt,
-      })
-      .where(eq(publishingJobs.id, job.id));
+    if (jobId) {
+      await db
+        .update(publishingJobs)
+        .set({
+          status: 'failed',
+          errorMessage,
+          logs: logLines.join('\n'),
+          finishedAt,
+        })
+        .where(eq(publishingJobs.id, jobId));
+    }
 
     activeState.status = 'failed';
     activeState.finishedAt = finishedAt.toISOString();
     activeState.errorMessage = errorMessage;
 
     publishEmitter.emit('complete', {
-      jobId: job.id,
+      jobId: jobId || 0,
       status: 'failed',
+      stage: activeState.currentStage,
       summary: 'Publishing failed; previous live site remains active.',
       errorMessage,
       logs: logLines.join('\n'),
@@ -345,7 +352,7 @@ export async function runPublishPipeline(
     });
 
     return {
-      jobId: job.id,
+      jobId: jobId || 0,
       status: 'failed',
       summary: 'Publishing failed; previous live site remains active.',
       errorMessage,
@@ -359,50 +366,67 @@ export async function rollbackLastPublish(userId: number | null): Promise<{
   success: boolean;
   message: string;
 }> {
-  if (await isPublishRunning()) {
-    return { success: false, message: 'Cannot rollback while a publishing job is running.' };
+  if (inMemoryLock || (await isPublishRunning())) {
+    return { success: false, message: 'Cannot rollback while a publishing or rollback job is running.' };
   }
   if (!fs.existsSync(PREV_DIST_DIR)) {
     return { success: false, message: 'No previous build snapshot available to roll back to.' };
   }
 
-  const tempDir = `${env.PUBLIC_DIST_DIR}.swap`;
-  if (fs.existsSync(tempDir)) {
-    fs.rmSync(tempDir, { recursive: true, force: true });
+  inMemoryLock = true;
+  try {
+    const tempDir = `${env.PUBLIC_DIST_DIR}.swap`;
+    if (fs.existsSync(tempDir)) {
+      fs.rmSync(tempDir, { recursive: true, force: true });
+    }
+
+    if (fs.existsSync(env.PUBLIC_DIST_DIR)) {
+      safeMoveDir(env.PUBLIC_DIST_DIR, tempDir);
+    }
+    safeMoveDir(PREV_DIST_DIR, env.PUBLIC_DIST_DIR);
+    if (fs.existsSync(tempDir)) {
+      safeMoveDir(tempDir, PREV_DIST_DIR);
+    }
+
+    const now = new Date();
+    const summary = 'Rolled back live public static files to previous snapshot.';
+    const logs = `[${now.toISOString()}] Rolled back ${env.PUBLIC_DIST_DIR} from ${PREV_DIST_DIR}.`;
+
+    const [insertRes] = await db.insert(publishingJobs).values({
+      status: 'rolled_back',
+      triggerSource: 'admin-rollback',
+      triggeredByUserId: userId,
+      summary,
+      logs,
+      startedAt: now,
+      finishedAt: now,
+    });
+
+    activeState = {
+      jobId: insertRes.insertId,
+      status: 'rolled_back',
+      currentStage: 'complete',
+      startedAt: now.toISOString(),
+      finishedAt: now.toISOString(),
+      logs: [logs],
+      summary,
+    };
+
+    publishEmitter.emit('state', getActivePublishState());
+    publishEmitter.emit('complete', {
+      jobId: insertRes.insertId,
+      status: 'rolled_back',
+      stage: 'complete',
+      summary,
+      logs,
+      startedAt: now.toISOString(),
+      finishedAt: now.toISOString(),
+    });
+
+    return { success: true, message: 'Successfully rolled back to previous published snapshot.' };
+  } finally {
+    inMemoryLock = false;
   }
-
-  if (fs.existsSync(env.PUBLIC_DIST_DIR)) {
-    safeMoveDir(env.PUBLIC_DIST_DIR, tempDir);
-  }
-  safeMoveDir(PREV_DIST_DIR, env.PUBLIC_DIST_DIR);
-  if (fs.existsSync(tempDir)) {
-    safeMoveDir(tempDir, PREV_DIST_DIR);
-  }
-
-  const now = new Date();
-  const summary = 'Rolled back live public static files to previous snapshot.';
-  const logs = `[${now.toISOString()}] Rolled back ${env.PUBLIC_DIST_DIR} from ${PREV_DIST_DIR}.`;
-
-  const [insertRes] = await db.insert(publishingJobs).values({
-    status: 'rolled_back',
-    triggerSource: 'admin-rollback',
-    triggeredByUserId: userId,
-    summary,
-    logs,
-    startedAt: now,
-    finishedAt: now,
-  });
-
-  publishEmitter.emit('complete', {
-    jobId: insertRes.insertId,
-    status: 'rolled_back',
-    summary,
-    logs,
-    startedAt: now.toISOString(),
-    finishedAt: now.toISOString(),
-  });
-
-  return { success: true, message: 'Successfully rolled back to previous published snapshot.' };
 }
 
 export function canRollback(): boolean {

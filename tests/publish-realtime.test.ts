@@ -61,6 +61,15 @@ describe('Realtime Publish Pipeline Event Bus & State', () => {
     const res = await getStream(authContext);
     expect(res.status).toBe(200);
     expect(res.headers.get('Content-Type')).toContain('text/event-stream');
+
+    const reader = res.body?.getReader();
+    expect(reader).toBeDefined();
+    if (reader) {
+      const { value } = await reader.read();
+      const text = new TextDecoder().decode(value);
+      expect(text).toContain('event: init');
+      reader.cancel();
+    }
     controller.abort();
   });
 });

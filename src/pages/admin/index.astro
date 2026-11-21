@@ -22,7 +22,6 @@ const allProjectTrans = await db.select().from(projectTranslations);
 const recentJobs = await db.select().from(publishingJobs).orderBy(desc(publishingJobs.startedAt)).limit(5);
 
 const activePostIds = new Set(activePosts.map((p) => p.id));
-const activeProjectIds = new Set(activeProjects.map((p) => p.id));
 
 const publishedPostsCount = allPostTrans.filter((t) => activePostIds.has(t.postId) && t.status === 'published').length;
 const draftPostsCount = allPostTrans.filter((t) => activePostIds.has(t.postId) && t.status === 'draft').length;
@@ -187,6 +186,15 @@ const recentPostUpdates = allPostTrans
 
   const pubCard = document.getElementById('dashboard-publish-card');
 
+  function escapeHtml(str: string): string {
+    return str
+      .replace(/&/g, '&amp;')
+      .replace(/</g, '&lt;')
+      .replace(/>/g, '&gt;')
+      .replace(/"/g, '&quot;')
+      .replace(/'/g, '&#039;');
+  }
+
   function showAlert(msg: string, isErr: boolean) {
     if (!alertBox) return;
     alertBox.textContent = msg;
@@ -226,13 +234,13 @@ const recentPostUpdates = allPostTrans
     pubCard.innerHTML = `
       <div class="rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-primary)] p-4">
         <div class="flex items-center justify-between">
-          <span class="font-mono text-xs text-[var(--text-muted)]">${job.jobId ? `Job #${job.jobId}` : 'Current Job'}</span>
+          <span class="font-mono text-xs text-[var(--text-muted)]">${job.jobId ? `Job #${escapeHtml(String(job.jobId))}` : 'Current Job'}</span>
           <span class="rounded-md px-2 py-0.5 text-xs font-semibold uppercase ${statusBg}">
-            ${job.status}
+            ${escapeHtml(job.status)}
           </span>
         </div>
-        <p class="mt-2 text-sm text-[var(--text-secondary)]">${job.summary || job.errorMessage || 'Publishing in progress...'}</p>
-        <p class="mt-1 text-xs text-[var(--text-muted)]">${dateStr}</p>
+        <p class="mt-2 text-sm text-[var(--text-secondary)]">${escapeHtml(job.summary || job.errorMessage || 'Publishing in progress...')}</p>
+        <p class="mt-1 text-xs text-[var(--text-muted)]">${escapeHtml(dateStr)}</p>
       </div>
     `;
   }
@@ -240,6 +248,25 @@ const recentPostUpdates = allPostTrans
   // Connect to SSE for dashboard live status
   try {
     const es = new EventSource('/api/admin/publish/stream');
+
+    es.addEventListener('init', (e) => {
+      try {
+        const state = JSON.parse(e.data);
+        if (state.status === 'running') {
+          if (pubBtn) {
+            pubBtn.setAttribute('disabled', 'true');
+            pubBtn.textContent = 'Building...';
+          }
+          updateDashboardCard({
+            jobId: state.jobId,
+            status: 'running',
+            summary: `Running stage: ${state.currentStage}`,
+            finishedAt: null,
+          });
+        }
+      } catch {}
+    });
+
     es.addEventListener('stage', (e) => {
       try {
         const data = JSON.parse(e.data);
@@ -290,11 +317,16 @@ const recentPostUpdates = allPostTrans
   if (rbBtn) {
     rbBtn.addEventListener('click', async () => {
       if (!confirm('Roll back public website to previous snapshot?')) return;
-      const { data, error } = await actions.triggerRollback();
-      if (error) {
-        showAlert(error.message || 'Rollback failed', true);
-      } else {
-        showAlert(data?.message || 'Rolled back successfully.', false);
+      rbBtn.setAttribute('disabled', 'true');
+      try {
+        const { data, error } = await actions.triggerRollback();
+        if (error) {
+          showAlert(error.message || 'Rollback failed', true);
+        } else {
+          showAlert(data?.message || 'Rolled back successfully.', false);
+        }
+      } finally {
+        rbBtn.removeAttribute('disabled');
       }
     });
   }

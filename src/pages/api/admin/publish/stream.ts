@@ -13,14 +13,33 @@ export const GET: APIRoute = async ({ locals, request }) => {
 
   const encoder = new TextEncoder();
 
+  let cleanup: () => void = () => {};
+
   const stream = new ReadableStream({
     start(controller) {
+      let isCleanedUp = false;
+
+      cleanup = () => {
+        if (isCleanedUp) return;
+        isCleanedUp = true;
+        clearInterval(pingInterval);
+        request.signal.removeEventListener('abort', cleanup);
+        publishEmitter.off('state', onState);
+        publishEmitter.off('stage', onStage);
+        publishEmitter.off('log', onLog);
+        publishEmitter.off('complete', onComplete);
+        try {
+          controller.close();
+        } catch {}
+      };
+
       const sendEvent = (event: string, data: any) => {
+        if (isCleanedUp) return;
         try {
           const payload = `event: ${event}\ndata: ${JSON.stringify(data)}\n\n`;
           controller.enqueue(encoder.encode(payload));
         } catch {
-          // stream might be closed
+          cleanup();
         }
       };
 
@@ -40,26 +59,27 @@ export const GET: APIRoute = async ({ locals, request }) => {
 
       // Keepalive ping every 15s to prevent timeouts
       const pingInterval = setInterval(() => {
+        if (isCleanedUp) {
+          clearInterval(pingInterval);
+          return;
+        }
         try {
           controller.enqueue(encoder.encode(': ping\n\n'));
         } catch {
-          clearInterval(pingInterval);
+          cleanup();
         }
       }, 15000);
 
-      // 3. Clean up on disconnect / abort
-      const cleanup = () => {
-        clearInterval(pingInterval);
-        publishEmitter.off('state', onState);
-        publishEmitter.off('stage', onStage);
-        publishEmitter.off('log', onLog);
-        publishEmitter.off('complete', onComplete);
-        try {
-          controller.close();
-        } catch {}
-      };
+      if (request.signal.aborted) {
+        cleanup();
+        return;
+      }
 
       request.signal.addEventListener('abort', cleanup);
+    },
+    cancel() {
+      // Triggered if the consumer cancels the stream
+      cleanup?.();
     },
   });
 

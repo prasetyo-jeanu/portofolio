@@ -185,10 +185,24 @@ const rollbackAvailable = canRollback();
     }
   }
 
+  function escapeHtml(str: string): string {
+    return str
+      .replace(/&/g, '&amp;')
+      .replace(/</g, '&lt;')
+      .replace(/>/g, '&gt;')
+      .replace(/"/g, '&quot;')
+      .replace(/'/g, '&#039;');
+  }
+
   const STAGES_ORDER = ['materialize', 'build', 'pagefind', 'deploy'];
+  let lastActiveStage = 'materialize';
 
   function updateStepper(currentStage: string, isFailed = false) {
-    const currentIndex = STAGES_ORDER.indexOf(currentStage);
+    if (STAGES_ORDER.includes(currentStage)) {
+      lastActiveStage = currentStage;
+    }
+    const failedStage = isFailed ? (STAGES_ORDER.includes(currentStage) ? currentStage : lastActiveStage) : null;
+    const targetStageIndex = failedStage ? STAGES_ORDER.indexOf(failedStage) : STAGES_ORDER.indexOf(currentStage);
 
     stageCards.forEach((card) => {
       const stageName = card.dataset.stageCard;
@@ -196,22 +210,34 @@ const rollbackAvailable = canRollback();
       const cardIndex = STAGES_ORDER.indexOf(stageName);
       const icon = card.querySelector('[data-stage-icon]');
 
-      if (isFailed && cardIndex === currentIndex) {
-        card.className =
-          'stage-card rounded-xl border border-red-500/40 bg-red-500/10 p-3 space-y-1 text-red-400 shadow-sm';
-        if (icon) icon.textContent = '❌';
-      } else if (cardIndex < currentIndex || currentStage === 'complete') {
-        card.className =
-          'stage-card rounded-xl border border-emerald-500/30 bg-emerald-500/10 p-3 space-y-1 text-emerald-400 opacity-100';
-        if (icon) icon.textContent = '✅';
-      } else if (cardIndex === currentIndex) {
-        card.className =
-          'stage-card rounded-xl border border-[var(--accent)] bg-[var(--accent)]/10 p-3 space-y-1 text-[var(--accent)] opacity-100 animate-pulse shadow-sm';
-        if (icon) icon.textContent = '🔄';
+      if (isFailed) {
+        if (cardIndex === targetStageIndex) {
+          card.className =
+            'stage-card rounded-xl border border-red-500/40 bg-red-500/10 p-3 space-y-1 text-red-400 shadow-sm';
+          if (icon) icon.textContent = '❌';
+        } else if (cardIndex < targetStageIndex) {
+          card.className =
+            'stage-card rounded-xl border border-emerald-500/30 bg-emerald-500/10 p-3 space-y-1 text-emerald-400 opacity-100';
+          if (icon) icon.textContent = '✅';
+        } else {
+          card.className =
+            'stage-card rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-primary)] p-3 space-y-1 opacity-40';
+          if (icon) icon.textContent = '⏳';
+        }
       } else {
-        card.className =
-          'stage-card rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-primary)] p-3 space-y-1 opacity-40';
-        if (icon) icon.textContent = '⏳';
+        if (currentStage === 'complete' || cardIndex < targetStageIndex) {
+          card.className =
+            'stage-card rounded-xl border border-emerald-500/30 bg-emerald-500/10 p-3 space-y-1 text-emerald-400 opacity-100';
+          if (icon) icon.textContent = '✅';
+        } else if (cardIndex === targetStageIndex) {
+          card.className =
+            'stage-card rounded-xl border border-[var(--accent)] bg-[var(--accent)]/10 p-3 space-y-1 text-[var(--accent)] opacity-100 animate-pulse shadow-sm';
+          if (icon) icon.textContent = '🔄';
+        } else {
+          card.className =
+            'stage-card rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-primary)] p-3 space-y-1 opacity-40';
+          if (icon) icon.textContent = '⏳';
+        }
       }
     });
   }
@@ -260,17 +286,17 @@ const rollbackAvailable = canRollback();
     card.innerHTML = `
       <summary class="flex flex-wrap items-center justify-between gap-4 cursor-pointer select-none">
         <div class="flex items-center gap-3">
-          <span class="font-mono text-xs text-[var(--text-muted)]">#${job.jobId}</span>
+          <span class="font-mono text-xs text-[var(--text-muted)]">#${escapeHtml(String(job.jobId))}</span>
           <span class="rounded-md px-2 py-0.5 text-xs font-semibold uppercase ${statusBg}">
-            ${job.status}
+            ${escapeHtml(job.status)}
           </span>
-          <span class="text-sm font-medium text-[var(--text-primary)]">${job.summary || job.errorMessage || ''}</span>
+          <span class="text-sm font-medium text-[var(--text-primary)]">${escapeHtml(job.summary || job.errorMessage || '')}</span>
         </div>
-        <span class="text-xs text-[var(--text-muted)]">${dateStr}</span>
+        <span class="text-xs text-[var(--text-muted)]">${escapeHtml(dateStr)}</span>
       </summary>
       ${
         job.logs
-          ? `<pre class="mt-4 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-primary)] p-4 font-mono text-xs text-[var(--text-secondary)] overflow-x-auto whitespace-pre-wrap">${job.logs}</pre>`
+          ? `<pre class="mt-4 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-primary)] p-4 font-mono text-xs text-[var(--text-secondary)] overflow-x-auto whitespace-pre-wrap">${escapeHtml(job.logs)}</pre>`
           : ''
       }
     `;
@@ -358,7 +384,7 @@ const rollbackAvailable = canRollback();
             alertBox.classList.remove('hidden');
           }
         } else {
-          updateStepper('complete', true);
+          updateStepper(data.stage || 'complete', true);
           if (liveBadge) {
             liveBadge.className =
               'rounded-lg px-2.5 py-1 text-xs font-bold uppercase tracking-wider bg-red-500/15 text-red-400';
@@ -407,6 +433,12 @@ const rollbackAvailable = canRollback();
 
       if (error) {
         stopTimer();
+        if (liveBadge) {
+          liveBadge.className =
+            'rounded-lg px-2.5 py-1 text-xs font-bold uppercase tracking-wider bg-red-500/15 text-red-400';
+          liveBadge.textContent = 'ERROR';
+        }
+        if (liveTitle) liveTitle.textContent = error.message || 'Publish failed to start.';
         if (alertBox) {
           alertBox.textContent = error.message || 'Publish failed.';
           alertBox.className = 'mt-3 rounded-xl px-4 py-2.5 text-sm bg-red-500/15 text-red-400';
@@ -420,21 +452,23 @@ const rollbackAvailable = canRollback();
     rbBtn.addEventListener('click', async () => {
       if (!confirm('Restore previous published static build?')) return;
       rbBtn.setAttribute('disabled', 'true');
-      const { data, error } = await actions.triggerRollback();
-      rbBtn.removeAttribute('disabled');
-
-      if (error) {
-        if (alertBox) {
-          alertBox.textContent = error.message || 'Rollback failed.';
-          alertBox.className = 'mt-3 rounded-xl px-4 py-2.5 text-sm bg-red-500/15 text-red-400';
-          alertBox.classList.remove('hidden');
+      try {
+        const { data, error } = await actions.triggerRollback();
+        if (error) {
+          if (alertBox) {
+            alertBox.textContent = error.message || 'Rollback failed.';
+            alertBox.className = 'mt-3 rounded-xl px-4 py-2.5 text-sm bg-red-500/15 text-red-400';
+            alertBox.classList.remove('hidden');
+          }
+        } else {
+          if (alertBox) {
+            alertBox.textContent = `✓ ${data?.message || 'Rolled back successfully.'}`;
+            alertBox.className = 'mt-3 rounded-xl px-4 py-2.5 text-sm bg-amber-500/15 text-amber-400';
+            alertBox.classList.remove('hidden');
+          }
         }
-      } else {
-        if (alertBox) {
-          alertBox.textContent = `✓ ${data?.message || 'Rolled back successfully.'}`;
-          alertBox.className = 'mt-3 rounded-xl px-4 py-2.5 text-sm bg-amber-500/15 text-amber-400';
-          alertBox.classList.remove('hidden');
-        }
+      } finally {
+        rbBtn.removeAttribute('disabled');
       }
     });
   }
@@ -442,10 +476,12 @@ const rollbackAvailable = canRollback();
   // Copy logs button
   copyLogsBtn?.addEventListener('click', async () => {
     if (!liveTerminal) return;
-    await navigator.clipboard.writeText(liveTerminal.textContent || '');
-    copyLogsBtn.textContent = 'Copied!';
-    setTimeout(() => {
-      if (copyLogsBtn) copyLogsBtn.textContent = 'Copy Logs';
-    }, 1500);
+    if (navigator.clipboard?.writeText) {
+      await navigator.clipboard.writeText(liveTerminal.textContent || '');
+      copyLogsBtn.textContent = 'Copied!';
+      setTimeout(() => {
+        if (copyLogsBtn) copyLogsBtn.textContent = 'Copy Logs';
+      }, 1500);
+    }
   });
 </script>
