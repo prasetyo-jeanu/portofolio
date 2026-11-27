@@ -4,7 +4,7 @@ import { getPublishedPostsByLocale, getPublishedProjectsByLocale } from '../../l
 import { getPublishedFreelanceProjectsByLocale } from '../../lib/freelance-queries';
 import { getLocalizedSectionPath, getProjectUrl, getTranslations } from '../../lib/i18n';
 import { buildAbsoluteUrl, buildPersonJsonLd, buildWebsiteJsonLd } from '../../lib/seo';
-import { getSiteSettings, parseHeadlineSegments, sanitizeImageUrl, stripHeadlineMarkers } from '../../lib/settings';
+import { getSiteSettings, parseHeadlineSegments, resolveProjectFilterTags, sanitizeImageUrl, stripHeadlineMarkers } from '../../lib/settings';
 import PublicLayout from '../../layouts/PublicLayout.astro';
 import ProjectCard from '../ProjectCard.astro';
 import PostCard from '../PostCard.astro';
@@ -26,18 +26,11 @@ const allProjects = await getPublishedProjectsByLocale(locale);
 const freelanceItems = await getPublishedFreelanceProjectsByLocale(locale);
 const hasFreelance = freelanceItems.length > 0;
 
-const tagCounts = new Map<string, number>();
-for (const project of allProjects) {
-  for (const tag of project.data.tags) {
-    tagCounts.set(tag, (tagCounts.get(tag) || 0) + 1);
-  }
-}
-const allProjectTags = Array.from(tagCounts.entries())
-  .sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]))
-  .map(([tag]) => tag)
-  .slice(0, 8);
-const displayProjectTags =
-  allProjectTags.length > 0 ? allProjectTags : settings.coreStack.slice(0, 5);
+const displayProjectTags = resolveProjectFilterTags(
+  settings.projectFilterTags,
+  allProjects.map((project) => project.data.tags),
+  settings.coreStack,
+);
 
 const freelanceTagCounts = new Map<string, number>();
 for (const item of freelanceItems) {

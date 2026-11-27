@@ -98,6 +98,11 @@ const localePanels = [
           <label class="block text-xs font-medium text-[var(--text-secondary)] mb-1">Core Stack (comma separated)</label>
           <textarea id="s-coreStack" rows="3" class="w-full rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-primary)] px-3.5 py-2 font-mono text-sm leading-relaxed">{settings.coreStack.join(', ')}</textarea>
         </div>
+        <div class="sm:col-span-2">
+          <label class="block text-xs font-medium text-[var(--text-secondary)] mb-1">Project Filter Pills (comma separated, optional)</label>
+          <textarea id="s-projectFilterTags" rows="2" placeholder="MySQL, PHP, Javascript, TypeScript, Vuejs, Bootstrap, Docker, Laravel" class="w-full rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-primary)] px-3.5 py-2 font-mono text-sm leading-relaxed">{settings.projectFilterTags.join(', ')}</textarea>
+          <p class="mt-1 text-xs text-[var(--text-muted)]">Kosongkan untuk otomatis menampilkan hingga 8 tag terpopuler dari proyek. Isi manual (pisahkan dengan koma) untuk mengatur daftar dan urutan pill filter di halaman utama.</p>
+        </div>
       </div>
     </section>
 
@@ -252,6 +257,7 @@ const localePanels = [
       developerName: val('s-developerName'),
       email: val('s-email'),
       coreStack: val('s-coreStack').split(/[,\r\n]+/).map((s) => s.trim()).filter(Boolean),
+      projectFilterTags: val('s-projectFilterTags').split(/[,\r\n]+/).map((s) => s.trim()).filter(Boolean),
       githubUrl: val('s-github'),
       gitlabUrl: val('s-gitlab'),
       linkedinUrl: val('s-linkedin'),

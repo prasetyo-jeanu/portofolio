@@ -39,6 +39,7 @@ export interface SiteProfileSettings {
   linkedinUrl: string;
   xUrl: string;
   coreStack: string[];
+  projectFilterTags: string[];
   expertiseId: Array<{ title: string; description: string }>;
   expertiseEn: Array<ExpertiseItem>;
   experienceId: Array<ExperienceItem>;
@@ -84,6 +85,7 @@ export const DEFAULT_SITE_SETTINGS: SiteProfileSettings = {
   linkedinUrl: 'https://linkedin.com/',
   xUrl: '',
   coreStack: ['TypeScript', 'Astro', 'Bun', 'Nodejs', 'SQLite', 'PostgreSQL', 'Tailwind CSS', 'Docker'],
+  projectFilterTags: [],
   expertiseId: [
     {
       title: 'Aplikasi Web Fullstack',
@@ -148,6 +150,52 @@ export function normalizeHeroHeadlines(raw: unknown, fallback: string[]): string
     .map((item) => (typeof item === 'string' ? item.trim() : ''))
     .filter((item) => item.length > 0);
   return cleaned.length > 0 ? cleaned : fallback;
+}
+
+/**
+ * Normalizes a tag list by trimming, removing empty entries, and deduplicating case-insensitively.
+ */
+export function normalizeTagList(raw: unknown): string[] {
+  if (!Array.isArray(raw)) return [];
+  const seen = new Set<string>();
+  const result: string[] = [];
+  for (const item of raw) {
+    if (typeof item !== 'string') continue;
+    const trimmed = item.trim();
+    if (!trimmed) continue;
+    const key = trimmed.toLowerCase();
+    if (seen.has(key)) continue;
+    seen.add(key);
+    result.push(trimmed);
+  }
+  return result;
+}
+
+/**
+ * Resolves the project filter pills shown on the home page.
+ * Uses manually configured tags when non-empty; otherwise picks the top tags by project frequency.
+ */
+export function resolveProjectFilterTags(
+  configuredTags: string[],
+  projectTagLists: string[][],
+  coreStack: string[],
+  limit = 8,
+): string[] {
+  const custom = normalizeTagList(configuredTags);
+  if (custom.length > 0) return custom;
+
+  const tagCounts = new Map<string, number>();
+  for (const tags of projectTagLists) {
+    for (const tag of tags) {
+      tagCounts.set(tag, (tagCounts.get(tag) || 0) + 1);
+    }
+  }
+  const topProjectTags = Array.from(tagCounts.entries())
+    .sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]))
+    .map(([tag]) => tag)
+    .slice(0, limit);
+
+  return topProjectTags.length > 0 ? topProjectTags : coreStack.slice(0, 5);
 }
 
 const strField = (item: unknown, key: string): string => {
@@ -294,6 +342,9 @@ export async function getSiteSettings(): Promise<SiteProfileSettings> {
       linkedinUrl: map.get('linkedinUrl') ?? DEFAULT_SITE_SETTINGS.linkedinUrl,
       xUrl: map.get('xUrl') ?? DEFAULT_SITE_SETTINGS.xUrl,
       coreStack: parseJson('coreStack', DEFAULT_SITE_SETTINGS.coreStack),
+      projectFilterTags: normalizeTagList(
+        parseJson<unknown>('projectFilterTags', DEFAULT_SITE_SETTINGS.projectFilterTags),
+      ),
       expertiseId: normalizeExpertiseItems(parseJson<unknown>('expertiseId', DEFAULT_SITE_SETTINGS.expertiseId), DEFAULT_SITE_SETTINGS.expertiseId),
       expertiseEn: normalizeExpertiseItems(parseJson<unknown>('expertiseEn', DEFAULT_SITE_SETTINGS.expertiseEn), DEFAULT_SITE_SETTINGS.expertiseEn),
       experienceId: normalizeExperienceItems(parseJson<unknown>('experienceId', DEFAULT_SITE_SETTINGS.experienceId), DEFAULT_SITE_SETTINGS.experienceId),

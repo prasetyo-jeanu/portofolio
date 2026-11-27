@@ -31,7 +31,9 @@ import {
   normalizeExperienceItems,
   normalizeExpertiseItems,
   normalizeHeroHeadlines,
+  normalizeTagList,
   parseHeadlineSegments,
+  resolveProjectFilterTags,
   splitSiteNameTokens,
   stripHeadlineMarkers,
 } from '../src/lib/settings';
@@ -445,5 +447,41 @@ describe('Freelance UI translations', () => {
         expect(tr.freelance[key].length).toBeGreaterThan(0);
       }
     }
+  });
+});
+
+describe('Project filter pills settings', () => {
+  test('normalizeTagList trims, drops blanks, and deduplicates case-insensitively', () => {
+    expect(normalizeTagList([' TypeScript ', '', 'typescript', 'Laravel', 'LARAVEL', 'Docker'])).toEqual([
+      'TypeScript',
+      'Laravel',
+      'Docker',
+    ]);
+    expect(normalizeTagList(null)).toEqual([]);
+  });
+
+  test('resolveProjectFilterTags uses configured tags in order when provided', () => {
+    const result = resolveProjectFilterTags(
+      ['Docker', 'Laravel', 'TypeScript'],
+      [['MySQL', 'PHP'], ['MySQL', 'Vuejs']],
+      ['Astro', 'Bun'],
+    );
+    expect(result).toEqual(['Docker', 'Laravel', 'TypeScript']);
+  });
+
+  test('resolveProjectFilterTags falls back to top project tags then coreStack when unconfigured', () => {
+    const fromProjects = resolveProjectFilterTags(
+      [],
+      [
+        ['PHP', 'MySQL'],
+        ['MySQL', 'Laravel'],
+        ['TypeScript', 'MySQL'],
+      ],
+      ['Astro', 'Bun'],
+    );
+    expect(fromProjects).toEqual(['MySQL', 'Laravel', 'PHP', 'TypeScript']);
+
+    const fromCoreStack = resolveProjectFilterTags([], [], ['Astro', 'Bun', 'Docker', 'SQLite', 'PostgreSQL', 'Extra']);
+    expect(fromCoreStack).toEqual(['Astro', 'Bun', 'Docker', 'SQLite', 'PostgreSQL']);
   });
 });

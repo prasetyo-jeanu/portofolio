@@ -767,6 +767,7 @@ export const server = {
       linkedinUrl: z.string().trim().max(500),
       xUrl: z.string().trim().max(500),
       coreStack: z.array(z.string().trim().min(1).max(80)),
+      projectFilterTags: z.array(z.string().trim().min(1).max(80)).optional().default([]),
     }),
     handler: async (input, context) => {
       requireAdmin(context);
