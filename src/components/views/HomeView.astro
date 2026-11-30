@@ -247,18 +247,47 @@ const totalContactChannels = (hasContactEmail ? 1 : 0) + directChannels.length;
                 id="hero-rotating-heading"
                 data-hero-slides={JSON.stringify(rotatingHeroSlides)}
                 aria-label={initialRotatingSlide.plain}
-                class="mt-2.5 block font-display text-[clamp(1.35rem,3.4vw,2.85rem)] font-bold leading-[1.12] tracking-[-0.024em] text-[var(--text-primary)]"
+                class:list={[
+                  'mt-2.5 font-display text-[clamp(1.35rem,3.4vw,2.85rem)] font-bold leading-[1.12] tracking-[-0.024em] text-[var(--text-primary)]',
+                  rotatingHeroSlides.length > 1 ? 'relative grid' : 'block',
+                ]}
               >
-                <span data-hero-text>
-                  {initialRotatingSlide.segments.map((seg) =>
-                    seg.accent ? (
-                      <span class="text-[var(--accent)]">{seg.text}</span>
-                    ) : (
-                      <span>{seg.text}</span>
-                    ),
-                  )}
-                </span>{rotatingHeroSlides.length > 1 && (
-                  <span aria-hidden="true" class="hero-cursor ml-1 inline-block h-[0.76em] w-[0.11em] align-[-0.06em] bg-[var(--accent)]"></span>
+                {rotatingHeroSlides.length > 1 ? (
+                  <>
+                    {rotatingHeroSlides.map((slide) => (
+                      <span
+                        aria-hidden="true"
+                        class="invisible pointer-events-none select-none col-start-1 row-start-1"
+                      >
+                        <span>
+                          {slide.segments.map((seg) => (
+                            <span>{seg.text}</span>
+                          ))}
+                        </span><span class="ml-1 inline-block h-[0.76em] w-[0.11em] align-[-0.06em]"></span>
+                      </span>
+                    ))}
+                    <span class="absolute inset-x-0 top-0">
+                      <span data-hero-text>
+                        {initialRotatingSlide.segments.map((seg) =>
+                          seg.accent ? (
+                            <span class="text-[var(--accent)]">{seg.text}</span>
+                          ) : (
+                            <span>{seg.text}</span>
+                          ),
+                        )}
+                      </span><span aria-hidden="true" class="hero-cursor ml-1 inline-block h-[0.76em] w-[0.11em] align-[-0.06em] bg-[var(--accent)]"></span>
+                    </span>
+                  </>
+                ) : (
+                  <span data-hero-text>
+                    {initialRotatingSlide.segments.map((seg) =>
+                      seg.accent ? (
+                        <span class="text-[var(--accent)]">{seg.text}</span>
+                      ) : (
+                        <span>{seg.text}</span>
+                      ),
+                    )}
+                  </span>
                 )}
               </span>
             )}
@@ -2049,6 +2078,11 @@ const totalContactChannels = (hasContactEmail ? 1 : 0) + directChannels.length;
   .hero-code-bg {
     opacity: 0.14;
     transition: opacity 280ms ease;
+    overflow-anchor: none;
+    contain: layout paint;
+  }
+  #hero-rotating-heading {
+    overflow-anchor: none;
   }
   :global(.dark) .hero-code-bg {
     opacity: 0.18;
